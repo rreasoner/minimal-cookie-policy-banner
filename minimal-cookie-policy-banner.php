@@ -2,12 +2,20 @@
 /**
  * Plugin Name:       Minimal Cookie Policy Banner
  * Description:       A lightweight cookie consent banner with Accept / Decline / Manage preferences, four cookie categories, Global Privacy Control support, California "Your Privacy Choices" opt-out link with the official opt-out icon, Google Consent Mode v2 signals and a consent_update dataLayer event. Tracking is on by default (opt-out). Hardened against CSS/JS optimizers such as WP Rocket.
- * Version:           1.3.0
+ * Version:           1.3.1
  * Author:            Nehmedia
  * License:           GPL-2.0-or-later
  * Text Domain:       minimal-cookie-policy-banner
  *
  * Changelog:
+ * 1.3.1 - Shorter banner. The default message is one sentence ("We use cookies
+ *         for essential site functions, analytics, and advertising."); a site
+ *         still using the 1.3.0 default wording switches to it automatically,
+ *         and any other saved message is left alone. The banner no longer
+ *         carries the "Opt-Out Request Honored" line for Global Privacy Control
+ *         visitors; that confirmation stays in the footer link bar, in the
+ *         preferences dialog and in the short notice after a choice. The three
+ *         banner buttons are smaller (the dialog's buttons are unchanged).
  * 1.3.0 - Replaced the OK-only notice with Accept / Decline / Manage preferences.
  *         Added four categories (Essential, Analytics, Advertising, Functional),
  *         a preferences dialog, a floating cookie-settings icon and a
@@ -89,7 +97,7 @@ if ( ! defined( 'MCPB_CONSENT_COOKIE' ) ) {
 function mcpb_get_defaults() {
 	return array(
 		'enabled'          => 1,
-		'message'          => 'We use cookies and similar technologies to run this site, understand how it is used, and share information with advertising partners. You can accept, decline, or manage your choices.',
+		'message'          => 'We use cookies for essential site functions, analytics, and advertising.',
 		'accept_text'      => 'Accept',
 		'decline_text'     => 'Decline',
 		'manage_text'      => 'Manage preferences',
@@ -117,7 +125,25 @@ function mcpb_get_defaults() {
  * @return array
  */
 function mcpb_get_options() {
-	return wp_parse_args( get_option( 'mcpb_options', array() ), mcpb_get_defaults() );
+	$defaults = mcpb_get_defaults();
+	$options  = wp_parse_args( get_option( 'mcpb_options', array() ), $defaults );
+
+	// A site that saved the two-sentence 1.3.0 default gets the shorter 1.3.1
+	// default. A message someone wrote themselves never matches, so it stays.
+	if ( is_string( $options['message'] ) && mcpb_legacy_default_message() === trim( $options['message'] ) ) {
+		$options['message'] = $defaults['message'];
+	}
+
+	return $options;
+}
+
+/**
+ * The default banner message shipped with 1.3.0, replaced in 1.3.1.
+ *
+ * @return string
+ */
+function mcpb_legacy_default_message() {
+	return 'We use cookies and similar technologies to run this site, understand how it is used, and share information with advertising partners. You can accept, decline, or manage your choices.';
 }
 
 /**
@@ -299,10 +325,13 @@ function mcpb_banner_style( $o ) {
  *
  * @param array  $o       Options.
  * @param string $variant "primary" (filled) or "secondary" (outlined).
+ * @param bool   $compact True for the smaller buttons used in the banner, which
+ *                        keep it to one short row; the dialog uses full size.
  * @return string
  */
-function mcpb_button_style( $o, $variant = 'primary' ) {
-	$base = 'flex:0 0 auto;-webkit-appearance:none;appearance:none;box-sizing:border-box;width:auto;min-width:0;min-height:0;margin:0;cursor:pointer;border-radius:4px;padding:10px 20px;font-family:inherit;font-size:14px;font-style:normal;font-weight:600;line-height:1.2;letter-spacing:normal;text-transform:none;text-decoration:none;text-shadow:none;box-shadow:none;';
+function mcpb_button_style( $o, $variant = 'primary', $compact = false ) {
+	$size = $compact ? 'padding:7px 14px;font-family:inherit;font-size:13px' : 'padding:10px 20px;font-family:inherit;font-size:14px';
+	$base = 'flex:0 0 auto;-webkit-appearance:none;appearance:none;box-sizing:border-box;width:auto;min-width:0;min-height:0;margin:0;cursor:pointer;border-radius:4px;' . $size . ';font-style:normal;font-weight:600;line-height:1.2;letter-spacing:normal;text-transform:none;text-decoration:none;text-shadow:none;box-shadow:none;';
 
 	if ( 'secondary' === $variant ) {
 		return $base . sprintf(
@@ -979,6 +1008,8 @@ function mcpb_render_banner() {
 	$optout_icon  = mcpb_optout_icon_html();
 	$primary      = mcpb_button_style( $o, 'primary' );
 	$secondary    = mcpb_button_style( $o, 'secondary' );
+	$banner_primary   = mcpb_button_style( $o, 'primary', true );
+	$banner_secondary = mcpb_button_style( $o, 'secondary', true );
 	$divider      = mcpb_hex_to_rgba( $o['banner_fg'], 0.25 );
 	$icon_side    = ( 'right' === $o['icon_position'] ) ? 'right' : 'left';
 	$text_base    = 'margin:0;padding:0;color:inherit;font-size:inherit;line-height:inherit';
@@ -991,12 +1022,11 @@ function mcpb_render_banner() {
 	<div id="mcpb-banner" role="region" aria-label="Cookie notice" style="<?php echo esc_attr( mcpb_banner_style( $o ) ); ?>">
 		<div class="mcpb-message" style="margin:0;padding:0;flex:1 1 320px;max-width:760px;color:inherit;font-size:inherit;line-height:inherit">
 			<p style="<?php echo esc_attr( $text_base ); ?>"><?php echo $message; // phpcs:ignore WordPress.Security.EscapeOutput -- Sanitized above with wp_kses. ?></p>
-			<p id="mcpb-banner-gpc" style="<?php echo esc_attr( 'display:none;' . $text_base . ';margin:6px 0 0' ); ?>"><strong style="font-weight:700;color:inherit"><?php echo esc_html( $honored ); ?>.</strong> Your browser&rsquo;s Global Privacy Control signal has switched Advertising off.</p>
 		</div>
-		<div class="mcpb-actions" style="display:flex;flex:0 1 auto;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin:0;padding:0">
-			<button type="button" id="mcpb-accept" class="mcpb-accept" style="<?php echo esc_attr( $primary ); ?>"><?php echo esc_html( $o['accept_text'] ); ?></button>
-			<button type="button" id="mcpb-decline" class="mcpb-decline" style="<?php echo esc_attr( $primary ); ?>"><?php echo esc_html( $o['decline_text'] ); ?></button>
-			<button type="button" id="mcpb-manage" class="mcpb-manage" aria-haspopup="dialog" style="<?php echo esc_attr( $secondary ); ?>"><?php echo esc_html( $o['manage_text'] ); ?></button>
+		<div class="mcpb-actions" style="display:flex;flex:0 1 auto;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin:0;padding:0">
+			<button type="button" id="mcpb-accept" class="mcpb-accept" style="<?php echo esc_attr( $banner_primary ); ?>"><?php echo esc_html( $o['accept_text'] ); ?></button>
+			<button type="button" id="mcpb-decline" class="mcpb-decline" style="<?php echo esc_attr( $banner_primary ); ?>"><?php echo esc_html( $o['decline_text'] ); ?></button>
+			<button type="button" id="mcpb-manage" class="mcpb-manage" aria-haspopup="dialog" style="<?php echo esc_attr( $banner_secondary ); ?>"><?php echo esc_html( $o['manage_text'] ); ?></button>
 		</div>
 	</div>
 
@@ -1123,7 +1153,6 @@ function mcpb_render_banner() {
 			var honored = !s.advertising;
 			var adSwitch = modal.querySelector('.mcpb-switch[data-mcpb-category="advertising"]');
 			show(byId('mcpb-footer-status'), honored ? 'inline-block' : 'none');
-			show(byId('mcpb-banner-gpc'), s.gpc ? 'block' : 'none');
 			show(byId('mcpb-optout-status'), honored && adSwitch && !isOn(adSwitch) ? 'block' : 'none');
 			show(byId('mcpb-optout-gpc'), s.gpc ? 'inline' : 'none');
 		}
@@ -1295,7 +1324,8 @@ function mcpb_render_banner() {
 		w.addEventListener('resize', fitSpacer);
 
 		// A Global Privacy Control visitor who has already dealt with the banner
-		// gets the confirmation once per visit; before that the banner carries it.
+		// gets the confirmation once per visit. Before that it shows in the
+		// footer link bar and in the preferences dialog.
 		var now = api.get();
 		if (now.gpc && now.answered && firstGpcNotice()) { announce(TEXT.honored); }
 
